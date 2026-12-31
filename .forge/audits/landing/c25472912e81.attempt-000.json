@@ -1,0 +1,15 @@
+{
+  "detail": "fresh-merge",
+  "gated_commit": "49c637807c87494ca9895e0ce0aa32633a891f19",
+  "kind": "landing_attempt",
+  "landing_mode": "merge-pr",
+  "observed_at": "2026-12-31T18:08:27.569416+00:00",
+  "observer": "sprint.integration",
+  "outcome": "queued",
+  "pr_url": "https://github.com/fuzzypete/theforge/pull/3086",
+  "run_id": "c25472912e81",
+  "schema_version": 1,
+  "slug": "issue-3078",
+  "source_commit": "49c637807c87494ca9895e0ce0aa32633a891f19",
+  "target_branch": "release/v0.16"
+}
