@@ -129,8 +129,24 @@ the wrong thing:
              2026-09-01))
 ```
 
-Five properties are worth knowing when diagnosing one:
+These properties are worth knowing when diagnosing one:
 
+- **The answer describes the credential that dispatch will present.** A model
+  reached over a CLI transport is called with whatever sign-in that CLI holds,
+  so the CLI's own sign-in decides which account catalog answers for it. Another
+  credential for the same provider held for a *different* transport — typically
+  an `OPENAI_API_KEY` configured only for the CLI→API transport fallback — does
+  not change that answer. Reading the key first classified a ChatGPT-account
+  Codex sign-in as API-key auth, which admitted models that account could not
+  call: each was dispatched, refused with `model_not_found`, and the run
+  continued on the fallback model while routing recorded the model it never ran
+  on (#3078). The environment key is consulted only when the CLI has no readable
+  sign-in to classify. The sign-in is located with the environment the dispatch
+  itself will run under, so a `CODEX_HOME` set in `.forge/.env` relocates the
+  availability answer and the call together; and where the sign-in stores an API
+  key of its own that differs from the configured `OPENAI_API_KEY`, no reachable
+  catalog describes that dispatch, so the answer is *unverified* rather than a
+  confident claim about the other account.
 - **A candidate is a dispatch identity, not a model name.** Provider, transport,
   runner and endpoint together decide what the account was asked about. Two
   configured entries naming the same model under different credentials or
