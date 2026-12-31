@@ -112,7 +112,7 @@ def test_codex_profile_renders_the_effort_flag():
         prompt="prompt",
     )
 
-    assert "model_reasoning_effort=low" in cmd
+    assert cmd[cmd.index("--effort") + 1] == "low"
 
 
 # ── Token budgets ─────────────────────────────────────────────────────

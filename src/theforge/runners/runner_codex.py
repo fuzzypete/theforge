@@ -3,15 +3,17 @@
 Invokes `npx @openai/codex@<pinned> exec --json` as a subprocess, captures
 agent text via a temp file (`-o`), and returns an AgentResult.
 
-The package spec is **version-pinned** (``CODEX_PACKAGE``). An unpinned ``npx``
+The package spec is **version-pinned** to one exact release, resolved by
+``config.codex_cli`` (shipped default, overridable in ``forge.yaml`` with another
+exact release). An unpinned ``npx``
 spec resolves to whatever npm currently serves, so an upstream release reaches
 this project the moment it publishes, with no commit, no review and no gate. A
 CLI that removes or renames a flag then fails every Codex-transport agent at
 argv parsing — before any model is contacted, so the run costs $0.00 and no
 budget signal fires either. That is how 0.147.0's removal of ``--full-auto``
-took out the reviewer pool and the escalation advisor mid-sprint. Raising the
-pin is a reviewed change like any other, which is the point: the version the
-agents run becomes a fact in the tree rather than a property of the day.
+took out the reviewer pool and the escalation advisor mid-sprint. The release
+the agents run is therefore always a stated fact — the shipped default or a
+committed ``forge.yaml`` value — rather than a property of the day.
 
 ``--json`` puts codex in machine-readable event mode, which is the ONLY way its
 token usage reaches forge: the human transport prints a bare total that cannot be
@@ -49,13 +51,15 @@ from theforge.task.handoff_parser import ParseError, extract_dev_handoff
 from theforge.workspace_env import build_workspace_env
 
 from ..config import ModelProfile
+from ..config.codex_cli import codex_package
 from .cli import _handle_exception, _run_with_heartbeat
 from .schema_utils import _estimate_cost
 
-# Pinned Codex CLI. See the module docstring for why this is not a floating
-# spec. Both the fresh and the resume argv build from this one constant so the
-# two paths can never drift onto different CLI versions.
-CODEX_PACKAGE = "@openai/codex@0.147.0"
+# The Codex CLI release is resolved by ``config.codex_cli`` — a shipped default
+# that ``forge.yaml`` may override with another exact release. See the module
+# docstring for why it is never a floating spec. Both the fresh and the resume
+# argv call the one resolver so the two paths can never drift onto different
+# CLI versions.
 
 # Emit the cost-unmeasured warning at most once per model to avoid log spam.
 _COST_UNMEASURED_WARNED: set[str] = set()
@@ -117,7 +121,7 @@ def build_argv(
     """
     cmd: list[str] = [
         "npx",
-        CODEX_PACKAGE,
+        codex_package(),
         "exec",
         "--json",
         "--skip-git-repo-check",
@@ -125,7 +129,9 @@ def build_argv(
         profile.model,
     ]
     if profile.reasoning_effort:
-        cmd += ["-c", f"model_reasoning_effort={profile.reasoning_effort}"]
+        # `--effort` replaced `-c model_reasoning_effort=` (deprecated as of the
+        # 0.180.0 pin; the old spelling still works but warns on every run).
+        cmd += ["--effort", profile.reasoning_effort]
     if profile.sandbox_mode != "none":
         cmd += ["--sandbox", profile.sandbox_mode]
     cmd += ["-C", str(working_dir), "-o", str(output_file), prompt]
@@ -172,10 +178,14 @@ def build_resume_argv(
     """
     cmd: list[str] = [
         "npx",
-        CODEX_PACKAGE,
+        codex_package(),
         "exec",
         "resume",
         "--json",
+        # Same trust-gate reasoning as the fresh path (see build_argv): a
+        # resumed session in a directory with no `.git` is otherwise refused
+        # before any turn begins.
+        "--skip-git-repo-check",
         "-m",
         profile.model,
     ]
@@ -185,7 +195,9 @@ def build_resume_argv(
     if profile.sandbox_mode != "none":
         cmd += ["--strict-config", "-c", f"sandbox_mode={profile.sandbox_mode}"]
     if profile.reasoning_effort:
-        cmd += ["-c", f"model_reasoning_effort={profile.reasoning_effort}"]
+        # `--effort` replaced `-c model_reasoning_effort=` (deprecated as of the
+        # 0.180.0 pin; the old spelling still works but warns on every run).
+        cmd += ["--effort", profile.reasoning_effort]
     cmd += ["-o", str(output_file), session_id, "-"]
     return cmd
 
@@ -358,6 +370,25 @@ def _usage_from_events(stdout: str) -> _CodexUsage | None:
             continue
         total = parsed if total is None else total + parsed
     return total
+
+
+def _session_id_from_events(stdout: str) -> str | None:
+    """Return the session id this run's own event stream announced.
+
+    ``codex exec --json`` opens with a ``thread.started`` event carrying the
+    ``thread_id`` that ``codex exec resume`` accepts. It belongs to this
+    invocation alone, so unlike the shared ``session_index.jsonl`` scan it
+    cannot pick up a sibling's session, and it does not depend on the CLI
+    writing that index at all — current releases (seen live on 0.180.0) no
+    longer record ``exec`` runs there.
+    """
+    for event in _iter_codex_events(stdout):
+        if event.get("type") != "thread.started":
+            continue
+        thread_id = event.get("thread_id")
+        if isinstance(thread_id, str) and thread_id.strip():
+            return thread_id.strip()
+    return None
 
 
 def _agent_text_from_events(stdout: str) -> str | None:
@@ -826,7 +857,13 @@ def _run_codex(
             output_file=output_file,
             prompt=prompt,
         )
-        stdin_prompt = None
+        # Empty, not None: the fresh path carries its prompt as an argument, but
+        # current Codex releases also read "additional input" from stdin and do
+        # not start the turn until stdin closes. An inherited stdin that never
+        # closes therefore hangs the run to its timeout with no turn started
+        # (seen live on 0.180.0). An empty input gives the CLI a pipe that is
+        # closed immediately.
+        stdin_prompt = ""
 
     start_wall = time.time()
     label = profile.name or profile.identity_label
@@ -943,9 +980,13 @@ def _run_codex(
         except (json.JSONDecodeError, ValueError):
             pass
 
-        # Only extract session_id for sequential runs; parallel pools risk
-        # picking up a sibling invocation's entry from the global index.
-        extracted_sid = None if is_pool else _get_codex_session_id(min_mtime=start_wall)
+        # The run's own event stream names its session, which is exact for any
+        # run. The global-index scan is only a fallback for a stream that did not
+        # announce one, and only for sequential runs: parallel pools risk picking
+        # up a sibling invocation's entry from that shared index.
+        extracted_sid = _session_id_from_events(proc.stdout or "")
+        if extracted_sid is None and not is_pool:
+            extracted_sid = _get_codex_session_id(min_mtime=start_wall)
 
         # A pre-turn exit (trust gate, bad flag, config error) spent nothing —
         # that is a MEASURED $0.00, not the cost-unknown a completed-but-

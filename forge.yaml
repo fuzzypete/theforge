@@ -27,7 +27,10 @@ models:
     #                               a ChatGPT account" and was booked cost-unknown, halting the
     #                               sprint each time. Routing-time exclusion is theforge#2914.
     #                               Was: cheap tier ($0.75/$4.50).
-    - openai/gpt-5.5/cli          # OpenAI's recommended coding model (promoted to the catalog, #2252)
+    # - openai/gpt-5.5/cli        # REMOVED 2026-12-31: withdrawn from Codex under ChatGPT-account
+    #                               auth, like gpt-5.4 above. `codex debug models` on this account
+    #                               lists the GPT-6 family and gpt-5.6-luna only. Replaced by the
+    #                               GPT-6 entries below.
     # Fable — Anthropic's top tier, added 2026-09-06. The CLI `fable` alias resolves
     # to claude-fable-5 (probed: modelUsage reports claude-fable-5; $0.68 for a
     # one-word reply). Alias, so no pricing_provenance; cost is provider-reported
@@ -74,16 +77,38 @@ models:
     # AGENT_REGISTRY", which takes every forge command down (observed, 2026-08-11). This is the
     # sequencing #2252 recorded: promote, ship an rc, then retire the duplicate. Do the swap in the
     # first release AFTER an rc containing these catalog entries.
+    # gpt-5.6-sol and gpt-5.6-terra REMOVED 2026-12-31: withdrawn from Codex under ChatGPT-account
+    # auth (same `codex debug models` check as gpt-5.5 above). Everything in this comment block
+    # about them is history.
+    #
+    # GPT-6 family (2026-12-31). The three models this sign-in can call over the Codex CLI. They
+    # need Codex CLI 0.159.0 / 0.166.0 / 0.177.1 or newer; forge's default is 0.180.0 from the rc
+    # that carries PR #3082, and all three were dispatched live through the runner at that release
+    # (fresh, resumed and write-sandboxed). ON AN OLDER RC THESE CANNOT DISPATCH: it pins 0.147.0.
+    #
+    # Declared in full rather than as `- openai/gpt-6.2-sol/cli` shorthands for the reason the
+    # gpt-5.6 note above gives: a shorthand resolves against the INSTALLED rc's catalog, and an rc
+    # without the entry fails every forge command closed. These match the shipped catalog entries
+    # exactly, so once the running rc contains them `forge check-config` reports each as
+    # "identical — safe to remove" and they can become shorthands.
+    #
+    # Prices: OpenAI API pricing page, standard processing, context under 272K, read 2026-12-31.
+    # Tier and capability are seeds; none has run history here.
     - provider: openai
-      model: gpt-5.6-sol
+      model: gpt-6.1-terra
       transport: {kind: cli}
-      routing: {tier: strong, capability: 9, cost_rank: 3}
-      cost: {input_per_mtok: 5.00, output_per_mtok: 30.00, pricing_provenance: gpt-5.6-sol}
+      routing: {tier: cheap, capability: 7, cost_rank: 1}
+      cost: {input_per_mtok: 1.00, output_per_mtok: 5.00, cached_input_per_mtok: 0.05, pricing_provenance: gpt-6.1-terra}
     - provider: openai
-      model: gpt-5.6-terra
+      model: gpt-6.2-sol
       transport: {kind: cli}
-      routing: {tier: fast, capability: 8, cost_rank: 2}
-      cost: {input_per_mtok: 2.00, output_per_mtok: 12.00, pricing_provenance: gpt-5.6-terra}
+      routing: {tier: fast, capability: 9, cost_rank: 2}
+      cost: {input_per_mtok: 2.00, output_per_mtok: 10.00, cached_input_per_mtok: 0.10, pricing_provenance: gpt-6.2-sol}
+    - provider: openai
+      model: gpt-6.3-astra
+      transport: {kind: cli}
+      routing: {tier: strong, capability: 10, cost_rank: 3}
+      cost: {input_per_mtok: 8.00, output_per_mtok: 40.00, cached_input_per_mtok: 0.40, pricing_provenance: gpt-6.3-astra}
     # Luna was omitted on 2026-08-05 for "no published price found". A price is published: $0.20/
     # $1.20 (OpenAI cut it 80% on 2026-07-30; OpenRouter's $0.10/$0.60 is a temporary 50% promo, so
     # list price is the seed). OpenAI positions it as the nano tier — "roughly corresponds to the
@@ -209,10 +234,19 @@ models:
 
 # CLI→API transport fallback, keyed by provider family. The provider never
 # changes across a fallback — only the transport does.
-transport_fallback:
-  openai:
-    model: gpt-5.4
-    timeout_seconds: 600
+#
+# DISABLED 2026-12-31, TEMPORARILY. When an OpenAI CLI seat could not be called, every such seat
+# fell back to the same gpt-5.4 API model: paid API spend the routing did not show, and several
+# "independent" reviewers that were one model, which review quorum then counted separately. Until
+# the availability gate (#3078) and the quorum count (#3079) are fixed, a CLI seat that cannot be
+# called should fail visibly instead. `auto_transport_fallback: false` is required as well as
+# removing the block, because fallbacks are otherwise derived automatically.
+# Restore both once #3078 and #3079 have shipped in an rc.
+auto_transport_fallback: false
+# transport_fallback:
+#   openai:
+#     model: gpt-5.4
+#     timeout_seconds: 600
 
 budget_usd: 50.0
 
