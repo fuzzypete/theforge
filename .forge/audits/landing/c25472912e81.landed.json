@@ -1,0 +1,16 @@
+{
+  "carrier_kind": "pull_request",
+  "carrier_ref": "#3086",
+  "gated_commit": "49c637807c87494ca9895e0ce0aa32633a891f19",
+  "kind": "landing_assertion",
+  "landed_commit": "42fa97a0454ddb7d4ea14d3a36ddc3d912d628b5",
+  "landing_mode": "merge-pr",
+  "observed_at": "2026-12-31T18:44:35.229570+00:00",
+  "observer": "sprint.queued-pr",
+  "pr_url": "https://github.com/fuzzypete/theforge/pull/3086",
+  "reviewed_commit": "49c637807c87494ca9895e0ce0aa32633a891f19",
+  "run_id": "c25472912e81",
+  "schema_version": 1,
+  "slug": "issue-3078",
+  "target_branch": "release/v0.16"
+}
