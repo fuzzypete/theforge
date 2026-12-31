@@ -20,6 +20,7 @@ from ._loaders import _parse_plan_agent_review, _parse_workspace, _validate_v0_8
 from .auth import check_agent_auth
 from .bridge import model_ref_to_profile as _model_ref_to_profile
 from .bridge import role_assignment_to_profiles
+from .codex_cli import parse_codex_cli_version, set_codex_cli_version
 from .defaults import (
     DEFAULT_DEV_PROFILE,
     DEFAULT_PREFLIGHT_PROFILE,
@@ -1194,6 +1195,11 @@ def load_config(config_path: Path, *, project_root: Path | None = None) -> Forge
         secrets=secrets,
     )
     auto_transport_fallback = bool(raw.get("auto_transport_fallback", True))
+    # Resolved and installed here, at the integrity boundary, so every Codex
+    # launch in this process runs the one release this config names.
+    # It is deliberately not a ForgeConfig field: every field there is copied
+    # into the audit record, and adding one is an audit-schema version bump.
+    set_codex_cli_version(parse_codex_cli_version(raw))
 
     workspace = _parse_workspace(raw.get("workspace", {}))
 

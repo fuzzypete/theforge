@@ -53,13 +53,16 @@ capability are seeds, not measurements.
 | `google/gemini-3.6-flash` | api | previous-generation Flash, still served | $1.50 in / $7.50 out (from 2027-01-01) |
 | `google/gemini-3.8-flash` | api | current stable Flash | $1.50 in / $7.50 out (from 2027-01-01) |
 
-- The three OpenAI entries need a newer Codex CLI than forge pins today
-  (0.147.0) — OpenAI documents 0.159.0 for `gpt-6.1-terra`, 0.166.0 for
-  `gpt-6.2-sol` and 0.177.1 for `gpt-6.3-astra` under ChatGPT-account
-  sign-in. A catalog entry says only that the identity exists and what it
-  costs. Nothing in forge compares a model against the pinned CLI release:
-  `forge check-config` does not, so these entries will pass it and still fail
-  at dispatch until the pin is raised.
+- The three OpenAI entries need a recent Codex CLI — OpenAI documents 0.159.0
+  for `gpt-6.1-terra`, 0.166.0 for `gpt-6.2-sol` and 0.177.1 for
+  `gpt-6.3-astra` under ChatGPT-account sign-in. Forge's shipped default is
+  0.180.0, which runs all three (each dispatched live on the check date).
+  The release is a setting,
+  `runners.codex.cli_version` in `forge.yaml`; see the inputs reference.
+  A catalog entry says only that the identity exists and what it costs.
+  Nothing in forge compares a model's minimum against the configured release,
+  so a project that sets an older release will pass `forge check-config` and
+  fail at dispatch.
 - The GPT-5.4 family was re-priced to OpenAI's published rates: `gpt-5.4`
   $2.50 / $15, `gpt-5.4-mini` $0.75 / $4.50, `gpt-5.4-pro` $30 / $180. The
   catalog had carried lower figures for all three, so estimates on API

@@ -14,8 +14,8 @@ import pytest
 from theforge.agent_types import COST_ESTIMATED, COST_UNKNOWN
 from theforge.config import ModelProfile
 from theforge.coordinator.state import CoordinatorState
+from theforge.config.codex_cli import codex_package
 from theforge.runners.runner_codex import (
-    CODEX_PACKAGE,
     _agent_text_from_events,
     _classify_codex_launch_failure,
     _classify_pre_generation_refusal,
@@ -167,7 +167,7 @@ class TestCodexSandboxFlag:
                 session_id="sess-abc123",
             )
         cmd = _extract_codex_cmd(mock_run)
-        assert cmd[:4] == ["npx", CODEX_PACKAGE, "exec", "resume"]
+        assert cmd[:4] == ["npx", codex_package(), "exec", "resume"]
         assert cmd[-2:] == ["sess-abc123", "-"]
 
     def test_uses_workspace_venv_env(self, tmp_path: Path) -> None:
@@ -563,7 +563,7 @@ class TestCodexResumeSandboxReassertion:
         An unpinned spec resolves at invocation time, so an upstream release
         reaches production with no commit, no review and no gate.
         """
-        assert "@" in CODEX_PACKAGE.removeprefix("@openai/codex")
+        assert "@" in codex_package().removeprefix("@openai/codex")
 
         fresh = build_argv(
             profile=_make_profile(sandbox_mode="workspace-write"),
@@ -571,11 +571,11 @@ class TestCodexResumeSandboxReassertion:
             output_file=tmp_path / "out.txt",
             prompt="p",
         )
-        assert fresh[:2] == ["npx", CODEX_PACKAGE]
+        assert fresh[:2] == ["npx", codex_package()]
         assert "@openai/codex" not in fresh, "bare unpinned spec must not survive"
 
         resume = self._resume_cmd(tmp_path, "workspace-write")
-        assert resume[:2] == ["npx", CODEX_PACKAGE]
+        assert resume[:2] == ["npx", codex_package()]
 
     def test_reassertion_coexists_with_reasoning_override(self, tmp_path: Path) -> None:
         """Both -c overrides are present and each is validated under --strict-config."""
@@ -590,7 +590,7 @@ class TestCodexResumeSandboxReassertion:
             )
         cmd = _extract_codex_cmd(mock_run)
         assert "sandbox_mode=read-only" in cmd
-        assert "model_reasoning_effort=high" in cmd
+        assert cmd[cmd.index("--effort") + 1] == "high"
         assert "--strict-config" in cmd
 
 
@@ -664,7 +664,9 @@ class TestCodexLifecycle:
     ) -> None:
         """A codex JSON blob with a usage block is priced via the pricing table."""
         self._patch_env(monkeypatch, "usage")
-        profile = _make_profile(sandbox_mode="none")  # model gpt-5.4-mini: (0.75, 4.50)/Mtok, cache hits at 10%
+        profile = _make_profile(
+            sandbox_mode="none"
+        )  # model gpt-5.4-mini: (0.75, 4.50)/Mtok, cache hits at 10%
         result = _run_codex(
             prompt="do the thing",
             profile=profile,
@@ -697,7 +699,9 @@ class TestCodexLifecycle:
     ) -> None:
         """A `codex exec --json` turn.completed event is parsed into measured cost."""
         self._patch_env(monkeypatch, "json_usage")
-        profile = _make_profile(sandbox_mode="none")  # gpt-5.4-mini: (0.75, 4.50)/Mtok, cache hits at 10%
+        profile = _make_profile(
+            sandbox_mode="none"
+        )  # gpt-5.4-mini: (0.75, 4.50)/Mtok, cache hits at 10%
         result = _run_codex(prompt="do the thing", profile=profile, working_dir=tmp_path)
 
         assert result.success is True
