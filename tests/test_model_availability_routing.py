@@ -638,6 +638,61 @@ def test_static_routing_leaves_an_available_fixed_profile_alone(tmp_path):
     assert applied.dev_profile.model == config.dev_profile.model
 
 
+# ── Two credentials for one provider, one dispatch identity (#3078) ────
+
+
+def _codex_profile(name: str, model: str) -> ModelProfile:
+    """A Codex *CLI* profile — dispatched with whatever sign-in the CLI holds."""
+    return ModelProfile(
+        name=name,
+        cli="codex",
+        model=model,
+        budget_usd=4.0,
+        timeout_seconds=900,
+        allowed_tools=(),
+    )
+
+
+def test_a_cli_phase_stops_on_its_own_signin_despite_a_fallback_api_key(monkeypatch, tmp_path):
+    """Seam test over the *real* resolver: config → availability → routing stop.
+
+    The autouse fixture leaves ``OPENAI_API_KEY`` set, which is exactly the HDP
+    configuration — a ChatGPT-account CLI sign-in plus an API key held for the
+    CLI→API transport fallback. Before #3078 the key classified the CLI identity
+    as API-key auth, so the phase was never emptied and every dispatch was paid
+    for and refused. It must now stop before anything is dispatched, with the
+    account answer naming the sign-in that will actually make the call.
+    """
+    codex_home = tmp_path / "codex"
+    codex_home.mkdir()
+    (codex_home / "auth.json").write_text(
+        '{"auth_mode": "chatgpt", "OPENAI_API_KEY": null, "tokens": {"access_token": "t"}}',
+        encoding="utf-8",
+    )
+    (codex_home / "models_cache.json").write_text(
+        f'{{"fetched_at": "{datetime.now(timezone.utc).isoformat()}", '
+        '"models": [{"slug": "gpt-5.4"}]}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CODEX_HOME", str(codex_home))
+
+    unreachable = _codex_profile("codex-dev", "gpt-5.6-terra")
+    config = replace(
+        _static_config(tmp_path),
+        dev_profile=unreachable,
+        preflight_profile=unreachable,
+        review_pool=[_codex_profile("codex-review", "gpt-5.5")],
+        review_pool_is_default=False,
+    )
+
+    with pytest.raises(NoAvailableModelError) as exc_info:
+        _apply_preflight_config(config, _proceed_state(), task_slug="s1")
+
+    message = str(exc_info.value)
+    assert "not available to this account under ChatGPT-account auth" in message
+    assert "gpt-5.6-terra" in message
+
+
 # ── The warning scope is the run, not the process ──────────────────────
 
 

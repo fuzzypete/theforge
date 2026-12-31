@@ -334,40 +334,97 @@ def check_claude_credentials(
 # actual paid dispatch and would defeat the point of check-config.
 
 
-def codex_home() -> Path:
-    """Return Codex's data directory, respecting its documented relocation."""
-    configured = os.environ.get("CODEX_HOME")
+def codex_home(merged: Mapping[str, str] | None = None) -> Path:
+    """Return Codex's data directory, respecting its documented relocation.
+
+    *merged* is the environment the CLI will actually be dispatched with —
+    ``os.environ`` overlaid with the project's secrets. A ``CODEX_HOME`` set in
+    ``.forge/.env`` reaches the dispatched CLI (secrets override the inherited
+    environment in ``build_workspace_env``), so reading only ``os.environ`` here
+    would evaluate availability against a *different* sign-in and catalog than
+    the one the call presents. Defaults to ``os.environ`` for callers that have
+    no project secrets to overlay.
+    """
+    env = merged if merged is not None else os.environ
+    configured = env.get("CODEX_HOME")
     return Path(configured).expanduser() if configured else Path.home() / ".codex"
 
 
-def codex_models_cache_path() -> Path:
+def codex_models_cache_path(merged: Mapping[str, str] | None = None) -> Path:
     """Path of the signed-in Codex account's cached model catalog."""
-    return codex_home() / "models_cache.json"
+    return codex_home(merged) / "models_cache.json"
 
 
-def codex_auth_path() -> Path:
+def codex_auth_path(merged: Mapping[str, str] | None = None) -> Path:
     """Path of Codex's auth metadata, used only to classify dispatch auth mode."""
-    return codex_home() / "auth.json"
+    return codex_home(merged) / "auth.json"
 
 
 def _codex_auth_mode(merged: Mapping[str, str]) -> str:
-    """Classify the credential Codex will use without exposing credential data."""
-    if (merged.get("OPENAI_API_KEY") or "").strip():
-        return "API-key auth"
+    """Classify the credential a Codex *CLI* dispatch will present.
+
+    The precedence is load-bearing: ``auth.json`` — the CLI's own sign-in — is
+    read first, and an ``OPENAI_API_KEY`` in the environment is consulted only
+    when that sign-in says nothing (#3078).
+
+    A project can hold two credentials for one provider: the CLI signed in to a
+    ChatGPT account, plus an API key kept for the *separate* CLI→API transport
+    fallback identity. Only the first is what a CLI dispatch presents. Reading
+    the key first classified every such CLI target as API-key auth, which then
+    answered its availability question from the wrong account's catalog and
+    admitted models the signed-in account could not call — each one dispatched,
+    refused with ``model_not_found``, and silently continued on the fallback.
+    A credential held for a different transport is not evidence about this one.
+    """
     try:
-        payload = json.loads(codex_auth_path().read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return "auth mode undetermined"
+        payload: object = json.loads(codex_auth_path(merged).read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
-        return "auth mode undetermined"
+        payload = None
     if isinstance(payload, dict):
         # Codex has used more than one auth.json layout.  A readable object is
         # evidence of interactive account auth unless it explicitly carries an
         # API-key mode (the key itself is never inspected or reported).
-        if any(name in payload for name in ("OPENAI_API_KEY", "api_key")):
+        declared = payload.get("auth_mode")
+        if isinstance(declared, str) and declared.strip():
+            normalized = declared.strip().lower().replace("-", "_")
+            if normalized == "chatgpt":
+                return "ChatGPT-account auth"
+            if normalized in {"apikey", "api_key"}:
+                return "API-key auth"
+        # Keys are present-but-null in a ChatGPT sign-in's payload, so only a
+        # non-empty *value* is a credential; presence alone is not.
+        if any(
+            isinstance(payload.get(name), str) and payload[name].strip()
+            for name in ("OPENAI_API_KEY", "api_key")
+        ):
             return "API-key auth"
         return "ChatGPT-account auth"
+    # No readable CLI sign-in to classify. An API key in the environment is then
+    # the only credential the CLI could still be presenting.
+    if (merged.get("OPENAI_API_KEY") or "").strip():
+        return "API-key auth"
     return "auth mode undetermined"
+
+
+def _codex_stored_api_key(merged: Mapping[str, str]) -> str | None:
+    """The API key the Codex sign-in itself stores, if it stores one.
+
+    Read only to answer "is this the same credential as the configured
+    ``OPENAI_API_KEY``?" — the value is never logged, reported, or placed in an
+    availability reason. Returns None when the sign-in is unreadable or holds no
+    key of its own, which is the ordinary ChatGPT-account case.
+    """
+    try:
+        payload = json.loads(codex_auth_path(merged).read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    for name in ("OPENAI_API_KEY", "api_key"):
+        value = payload.get(name)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
 
 
 def _parse_catalog_timestamp(raw: object) -> datetime | None:
@@ -417,9 +474,14 @@ def _target_auth_mode(target: ModelAvailabilityTarget, merged: Mapping[str, str]
     return "API-key auth"
 
 
-def _codex_cache_catalog() -> _CatalogResult:
-    """Read Codex's local account-model cache; it never starts the Codex runner."""
-    path = codex_models_cache_path()
+def _codex_cache_catalog(merged: Mapping[str, str] | None = None) -> _CatalogResult:
+    """Read Codex's local account-model cache; it never starts the Codex runner.
+
+    Resolved from the same dispatch environment as the sign-in it belongs to, so
+    a relocated ``CODEX_HOME`` cannot pair one account's auth mode with another
+    account's catalog.
+    """
+    path = codex_models_cache_path(merged)
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -530,8 +592,23 @@ def _catalog_result(
     if target.transport.kind == "cli" and target.transport.runner == "codex":
         mode = _codex_auth_mode(merged)
         if mode == "ChatGPT-account auth":
-            return _codex_cache_catalog()
+            return _codex_cache_catalog(merged)
         if mode == "API-key auth":
+            stored = _codex_stored_api_key(merged)
+            configured = (merged.get("OPENAI_API_KEY") or "").strip()
+            if stored is not None and configured and stored != configured:
+                # Two API keys, and only ``_openai_catalog``'s is reachable from
+                # here. Answering from it would describe the fallback identity's
+                # account while claiming to describe the CLI's — the same
+                # wrong-credential answer #3078 is about, one layer down. No
+                # answer is the honest one: unverified never narrows a pool.
+                return _CatalogResult(
+                    None,
+                    mode,
+                    datetime.now(timezone.utc),
+                    "the Codex sign-in stores a different API key than the configured "
+                    "OPENAI_API_KEY, so no reachable catalog describes this dispatch",
+                )
             return _openai_catalog(target, merged)
         return _CatalogResult(
             None,
