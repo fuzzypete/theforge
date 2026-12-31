@@ -234,7 +234,7 @@ class TestServedIdentifiers:
             output_tokens=0,
             cached_input_tokens=1_000_000,
         )
-        assert cost == pytest.approx(1.25 * 0.1)
+        assert cost == pytest.approx(2.50 * 0.1)
 
     def test_the_recorded_estimate_matches_the_rate_card_in_force(self):
         """The shape of the original defect, priced against the current card.

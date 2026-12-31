@@ -91,7 +91,7 @@ def test_builtin_registry_populates_cheap_tier_costs():
     sonnet = MODEL_REGISTRY["anthropic/sonnet/cli"]
     mini = MODEL_REGISTRY["openai/gpt-5.4-mini/cli"]
     assert (sonnet.input_cost_per_mtok, sonnet.output_cost_per_mtok) == (3.00, 15.00)
-    assert (mini.input_cost_per_mtok, mini.output_cost_per_mtok) == (0.25, 2.00)
+    assert (mini.input_cost_per_mtok, mini.output_cost_per_mtok) == (0.75, 4.50)
     # The cheaper model has the smaller tie-break signal.
     assert price_tiebreak_signal(
         mini.input_cost_per_mtok, mini.output_cost_per_mtok

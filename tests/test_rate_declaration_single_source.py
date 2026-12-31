@@ -98,7 +98,14 @@ class TestEveryTokenReturningIdentityIsPriced:
             for canonical_id, spec in AGENT_REGISTRY.items()
             if spec.rate_basis == RATE_BASIS_PROVIDER_REPORTED
         }
-        assert declared == {"anthropic/claude-opus-5/cli", "anthropic/claude-sonnet-5/cli"}
+        assert declared == {
+            "anthropic/claude-fable-5-2/cli",
+            "anthropic/claude-opus-5-6/cli",
+            "anthropic/claude-sonnet-5-6/cli",
+            "anthropic/claude-haiku-5-5/cli",
+            "anthropic/claude-opus-5/cli",
+            "anthropic/claude-sonnet-5/cli",
+        }
         for canonical_id in declared:
             spec = AGENT_REGISTRY[canonical_id]
             assert _mode_of(spec) is rr.AccountingMode.PROVIDER_REPORTED

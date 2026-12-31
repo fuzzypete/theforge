@@ -91,7 +91,7 @@ class TestRunCodex:
 
         cmd = mock_run.call_args[0][0]
         assert "npx" in cmd
-        assert runner_codex.CODEX_PACKAGE in cmd
+        assert runner_codex.codex_package() in cmd
         assert "exec" in cmd
         # --full-auto was removed in codex 0.147.0. It was also redundant here:
         # build_argv sets --sandbox from the profile a few lines later, and the
@@ -151,9 +151,7 @@ class TestRunCodex:
             run_agent(prompt="review", profile=profile, working_dir=tmp_path)
 
         cmd = mock_run.call_args[0][0]
-        assert "-c" in cmd
-        c_idx = cmd.index("-c")
-        assert cmd[c_idx + 1] == "model_reasoning_effort=high"
+        assert cmd[cmd.index("--effort") + 1] == "high"
 
     def test_codex_reasoning_effort_none(
         self, codex_profile: ModelProfile, tmp_path: Path
@@ -163,7 +161,8 @@ class TestRunCodex:
             run_agent(prompt="review", profile=codex_profile, working_dir=tmp_path)
 
         cmd = mock_run.call_args[0][0]
-        # No -c config override for reasoning when not set
+        # No effort flag when reasoning effort is not set
+        assert "--effort" not in cmd
         assert "model_reasoning_effort=" not in " ".join(cmd)
 
     def test_codex_reasoning_effort_in_command_position(self, tmp_path: Path) -> None:
@@ -182,10 +181,10 @@ class TestRunCodex:
 
         cmd = mock_run.call_args[0][0]
         m_idx = cmd.index("-m")
-        c_idx = cmd.index("-c")
+        e_idx = cmd.index("--effort")
         C_idx = cmd.index("-C")
-        assert m_idx < c_idx < C_idx
-        assert cmd[c_idx + 1] == "model_reasoning_effort=medium"
+        assert m_idx < e_idx < C_idx
+        assert cmd[e_idx + 1] == "medium"
 
     def test_codex_is_pool_suppresses_session_id(
         self, codex_profile: ModelProfile, tmp_path: Path
