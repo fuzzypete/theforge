@@ -13,8 +13,8 @@ import pytest
 
 from theforge.agent_types import COST_ESTIMATED, COST_UNKNOWN
 from theforge.config import ModelProfile
-from theforge.coordinator.state import CoordinatorState
 from theforge.config.codex_cli import codex_package
+from theforge.coordinator.state import CoordinatorState
 from theforge.runners.runner_codex import (
     _agent_text_from_events,
     _classify_codex_launch_failure,
