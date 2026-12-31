@@ -351,22 +351,48 @@ def codex_auth_path() -> Path:
 
 
 def _codex_auth_mode(merged: Mapping[str, str]) -> str:
-    """Classify the credential Codex will use without exposing credential data."""
-    if (merged.get("OPENAI_API_KEY") or "").strip():
-        return "API-key auth"
+    """Classify the credential a Codex *CLI* dispatch will present.
+
+    The precedence is load-bearing: ``auth.json`` — the CLI's own sign-in — is
+    read first, and an ``OPENAI_API_KEY`` in the environment is consulted only
+    when that sign-in says nothing (#3078).
+
+    A project can hold two credentials for one provider: the CLI signed in to a
+    ChatGPT account, plus an API key kept for the *separate* CLI→API transport
+    fallback identity. Only the first is what a CLI dispatch presents. Reading
+    the key first classified every such CLI target as API-key auth, which then
+    answered its availability question from the wrong account's catalog and
+    admitted models the signed-in account could not call — each one dispatched,
+    refused with ``model_not_found``, and silently continued on the fallback.
+    A credential held for a different transport is not evidence about this one.
+    """
     try:
-        payload = json.loads(codex_auth_path().read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return "auth mode undetermined"
+        payload: object = json.loads(codex_auth_path().read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
-        return "auth mode undetermined"
+        payload = None
     if isinstance(payload, dict):
         # Codex has used more than one auth.json layout.  A readable object is
         # evidence of interactive account auth unless it explicitly carries an
         # API-key mode (the key itself is never inspected or reported).
-        if any(name in payload for name in ("OPENAI_API_KEY", "api_key")):
+        declared = payload.get("auth_mode")
+        if isinstance(declared, str) and declared.strip():
+            normalized = declared.strip().lower().replace("-", "_")
+            if normalized == "chatgpt":
+                return "ChatGPT-account auth"
+            if normalized in {"apikey", "api_key"}:
+                return "API-key auth"
+        # Keys are present-but-null in a ChatGPT sign-in's payload, so only a
+        # non-empty *value* is a credential; presence alone is not.
+        if any(
+            isinstance(payload.get(name), str) and payload[name].strip()
+            for name in ("OPENAI_API_KEY", "api_key")
+        ):
             return "API-key auth"
         return "ChatGPT-account auth"
+    # No readable CLI sign-in to classify. An API key in the environment is then
+    # the only credential the CLI could still be presenting.
+    if (merged.get("OPENAI_API_KEY") or "").strip():
+        return "API-key auth"
     return "auth mode undetermined"
 
 

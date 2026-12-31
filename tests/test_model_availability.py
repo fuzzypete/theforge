@@ -54,6 +54,156 @@ def _codex_account(monkeypatch, tmp_path, models: list[dict], fetched_at: dateti
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
 
+def _codex_signin(
+    monkeypatch,
+    tmp_path,
+    auth_payload: dict | None,
+    *,
+    cached_models: list[dict] | None = None,
+) -> None:
+    """Point Codex at a specific sign-in payload, leaving the environment alone.
+
+    Unlike :func:`_codex_account` this deliberately does NOT strip
+    ``OPENAI_API_KEY``: the combined "CLI signed in to a ChatGPT account AND an
+    API key configured for the transport fallback" configuration is the one
+    #3078 is about, and it was never exercised.
+    """
+    auth_path = tmp_path / "auth.json"
+    if auth_payload is not None:
+        auth_path.write_text(json.dumps(auth_payload), encoding="utf-8")
+    cache_path = tmp_path / "models_cache.json"
+    cache_path.write_text(
+        json.dumps(
+            {
+                "fetched_at": datetime.now(timezone.utc).isoformat(),
+                "models": cached_models if cached_models is not None else [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(auth, "codex_auth_path", lambda: auth_path)
+    monkeypatch.setattr(auth, "codex_models_cache_path", lambda: cache_path)
+
+
+def _fake_openai(monkeypatch, ids: list[str], constructed: list[dict] | None = None):
+    """Install a stub ``openai`` module whose catalog lists *ids*."""
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs) -> None:
+            if constructed is not None:
+                constructed.append(kwargs)
+            self.models = SimpleNamespace(
+                list=lambda: SimpleNamespace(data=[SimpleNamespace(id=i) for i in ids])
+            )
+
+    monkeypatch.setitem(sys.modules, "openai", SimpleNamespace(OpenAI=FakeOpenAI))
+
+
+def test_a_cli_signin_is_not_reclassified_by_an_api_key_held_for_fallback(
+    monkeypatch, tmp_path
+) -> None:
+    """The CLI presents its own sign-in, so another transport's key cannot answer (#3078).
+
+    A project that signs Codex in with a ChatGPT account and also configures
+    ``OPENAI_API_KEY`` for the CLI→API transport fallback holds two credentials
+    for one provider. Classifying the CLI target by the key admitted models the
+    signed-in account could not call: each was dispatched, refused with
+    ``model_not_found``, and the run silently continued on the fallback.
+    """
+    _codex_signin(
+        monkeypatch,
+        tmp_path,
+        {
+            "auth_mode": "chatgpt",
+            "OPENAI_API_KEY": None,
+            "tokens": {"access_token": "t", "account_id": "a"},
+        },
+        cached_models=[{"slug": "gpt-5.4"}],
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "fallback-key")
+    constructed: list[dict] = []
+    # The API-key account can see the model; the ChatGPT account cannot.
+    _fake_openai(monkeypatch, ["gpt-5.6-terra"], constructed)
+
+    result = auth.resolve_model_availability([_target()])["target"]
+
+    assert result.state == MODEL_AVAILABILITY_UNAVAILABLE
+    assert result.auth_mode == "ChatGPT-account auth"
+    assert result.reason == "not in account catalog"
+    assert constructed == [], "the CLI identity must not be answered by the API-key account"
+
+
+def test_a_chatgpt_signin_resolves_its_own_catalog_with_an_api_key_present(
+    monkeypatch, tmp_path
+) -> None:
+    """The mirror: a model the signed-in account *can* call still routes."""
+    _codex_signin(
+        monkeypatch,
+        tmp_path,
+        {"auth_mode": "chatgpt", "tokens": {"access_token": "t"}},
+        cached_models=[{"slug": "gpt-5.6-terra"}],
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "fallback-key")
+    _fake_openai(monkeypatch, [])
+
+    result = auth.resolve_model_availability([_target()])["target"]
+
+    assert result.state == MODEL_AVAILABILITY_AVAILABLE
+    assert result.auth_mode == "ChatGPT-account auth"
+
+
+def test_a_null_api_key_field_in_the_signin_is_not_a_credential(monkeypatch, tmp_path) -> None:
+    """Codex writes ``OPENAI_API_KEY: null`` beside a ChatGPT sign-in's tokens.
+
+    Key *presence* therefore says nothing; only a non-empty value is a
+    credential, and reading presence alone misread the live layout as API-key
+    auth even with no key in the environment at all.
+    """
+    _codex_signin(
+        monkeypatch,
+        tmp_path,
+        {"OPENAI_API_KEY": None, "tokens": {"access_token": "t"}},
+        cached_models=[{"slug": "gpt-5.6-terra"}],
+    )
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    result = auth.resolve_model_availability([_target()])["target"]
+
+    assert result.state == MODEL_AVAILABILITY_AVAILABLE
+    assert result.auth_mode == "ChatGPT-account auth"
+
+
+def test_a_signin_declaring_api_key_mode_is_answered_by_the_api_catalog(
+    monkeypatch, tmp_path
+) -> None:
+    """Auth.json first does not mean auth.json's own API-key mode is ignored."""
+    _codex_signin(
+        monkeypatch,
+        tmp_path,
+        {"auth_mode": "apikey", "OPENAI_API_KEY": "sk-configured"},
+        cached_models=[],
+    )
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-configured")
+    _fake_openai(monkeypatch, ["gpt-5.6-terra"])
+
+    result = auth.resolve_model_availability([_target()])["target"]
+
+    assert result.state == MODEL_AVAILABILITY_AVAILABLE
+    assert result.auth_mode == "API-key auth"
+
+
+def test_an_absent_signin_falls_back_to_the_environment_key(monkeypatch, tmp_path) -> None:
+    """With no readable CLI sign-in, the environment key is the only evidence left."""
+    _codex_signin(monkeypatch, tmp_path, None, cached_models=[])
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-configured")
+    _fake_openai(monkeypatch, ["gpt-5.6-terra"])
+
+    result = auth.resolve_model_availability([_target()])["target"]
+
+    assert result.state == MODEL_AVAILABILITY_AVAILABLE
+    assert result.auth_mode == "API-key auth"
+
+
 def test_codex_cache_catalog_resolves_present_and_missing_models(monkeypatch, tmp_path) -> None:
     _codex_account(
         monkeypatch,
