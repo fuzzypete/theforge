@@ -21,6 +21,13 @@ from theforge.config.auth import (
     resolve_model_availability,
 )
 from theforge.config.bridge import model_ref_to_profile
+from theforge.config.codex_cli import (
+    DEFAULT_CODEX_CLI_VERSION,
+    codex_cli_version_source,
+    codex_package,
+)
+from theforge.config.codex_cli import SOURCE_DEFAULT as CODEX_SOURCE_DEFAULT
+from theforge.config.codex_cli import SOURCE_PROJECT as CODEX_SOURCE_PROJECT
 from theforge.config.model_identity import ModelAvailability
 from theforge.config.models import (
     provider_for_transport,
@@ -501,6 +508,15 @@ def _format_config(
 
     # ── Header ────────────────────────────────────────────────────────────
     lines.append(f"Project: {config.project}")
+    # The Codex CLI release is a setting, not a constant, so say which one will
+    # run and where it came from — the operator cannot read it off the source.
+    if codex_cli_version_source() == CODEX_SOURCE_DEFAULT:
+        lines.append(f"Codex CLI: {codex_package()} ({CODEX_SOURCE_DEFAULT})")
+    else:
+        lines.append(
+            f"Codex CLI: {codex_package()} "
+            f"(from {CODEX_SOURCE_PROJECT}; {CODEX_SOURCE_DEFAULT} {DEFAULT_CODEX_CLI_VERSION})"
+        )
     if config.models_budget_usd is not None:
         lines.append("Mode:    simple")
         lines.append(f"Budget:  ${config.models_budget_usd:.2f}/story")

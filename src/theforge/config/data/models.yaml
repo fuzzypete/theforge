@@ -149,10 +149,91 @@ models:
   # before its result event is repriced from these figures by the kill-path
   # reconstruction in runners/runner_claude.py.
 
-  # Current flagship. Declares no rates and needs none: the Claude CLI reports
-  # what it was billed, so nothing here is ever multiplied by a token count.
-  # `rate_basis` says that outright — an empty cost block would be
-  # indistinguishable from a rate somebody forgot to record.
+  # Current generation (added 2026-12-31). Identifiers and tier positioning
+  # checked against Anthropic's published model list on that date; none has
+  # been dispatched through forge yet, so capability and band are seeds that
+  # restate the vendor's tier naming, exactly as the shorthands do.
+  #
+  # None declares rates and none needs any: the Claude CLI reports what it was
+  # billed, so nothing here is ever multiplied by a token count. `rate_basis`
+  # says that outright — an empty cost block would be indistinguishable from a
+  # rate somebody forgot to record. For reference only, the published list
+  # prices on the check date were fable-5-2 $8/$40, opus-5-6 $4/$20,
+  # sonnet-5-6 $2/$10 and haiku-5-5 $0.10/$0.50 (prompts up to 100K tokens;
+  # $0.50/$2.50 above) — a two-step rate this schema could not state anyway.
+  #
+  # Top tier, above the flagship. No `fable` shorthand ships: a project that
+  # wants the moving alias declares it, as this repo's forge.yaml does.
+  - provider: anthropic
+    model: claude-fable-5-2
+    transport: {kind: cli}
+    identity:
+      status: served
+      verified_against: platform.claude.com models overview + pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: strong
+      capability: 10
+      cost_rank: 3
+      cost_rank_basis: vendor-tier
+    cost:
+      rate_basis: provider_reported
+
+  # Current flagship.
+  - provider: anthropic
+    model: claude-opus-5-6
+    transport: {kind: cli}
+    identity:
+      status: served
+      verified_against: platform.claude.com models overview + pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: strong
+      capability: 10
+      cost_rank: 3
+      cost_rank_basis: vendor-tier
+    cost:
+      rate_basis: provider_reported
+
+  # Current mid-priced workhorse.
+  - provider: anthropic
+    model: claude-sonnet-5-6
+    transport: {kind: cli}
+    identity:
+      status: served
+      verified_against: platform.claude.com models overview + pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: fast
+      capability: 7
+      cost_rank: 1
+      cost_rank_basis: vendor-tier
+    cost:
+      rate_basis: provider_reported
+
+  # Current cheap tier. dev_capable/phase_eligibility mirror the `haiku`
+  # shorthand and claude-haiku-4-5 rather than the permissive default: this
+  # version has no run history of its own, and a cheap-tier model earns dev
+  # eligibility from evidence, not from being newer.
+  - provider: anthropic
+    model: claude-haiku-5-5
+    transport: {kind: cli}
+    identity:
+      status: served
+      verified_against: platform.claude.com models overview + pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: cheap
+      capability: 6
+      cost_rank: 1
+      cost_rank_basis: vendor-tier
+      dev_capable: false
+      phase_eligibility: [preflight, review, advisor]
+    cost:
+      rate_basis: provider_reported
+
+  # Previous flagship generation (the flagship until claude-opus-5-6). Declares
+  # no rates for the same reason the current generation above does not.
   - provider: anthropic
     model: claude-opus-5
     transport: {kind: cli}
@@ -164,7 +245,7 @@ models:
     cost:
       rate_basis: provider_reported
 
-  # Current mid-priced workhorse. Same attribution position as claude-opus-5.
+  # Previous mid-priced workhorse. Same attribution position as claude-opus-5.
   - provider: anthropic
     model: claude-sonnet-5
     transport: {kind: cli}
@@ -176,19 +257,26 @@ models:
     cost:
       rate_basis: provider_reported
 
-  # Prior flagship generation — the candidate the shorthand cannot name. Priced
-  # under its own billed identity, so its band (3) is derived, and it is
-  # visibly *not* the cheap alternative its successor is.
+  # An earlier flagship generation — the candidate the shorthand cannot name.
+  # Priced under its own billed identity, so its band is derived from that
+  # price. Re-priced 2026-12-31: this entry carried $15/$75, which is the
+  # Opus 4.1 rate card; Anthropic publishes $5/$25 for Opus 4.6. The derived
+  # band moves from 3 to 2 with it, so this identity now sits in the mid
+  # band — which is what its price always said about it.
   - provider: anthropic
     model: claude-opus-4-6
     transport: {kind: cli}
+    identity:
+      status: served
+      verified_against: platform.claude.com models overview + pricing page
+      verified_on: 2026-12-31
     routing:
       tier: strong
       capability: 9
-      cost_rank: 3
+      cost_rank: 2
     cost:
-      input_per_mtok: 15.00
-      output_per_mtok: 75.00
+      input_per_mtok: 5.00
+      output_per_mtok: 25.00
       pricing_provenance: claude-opus-4-6
 
   # Prior mid generation. Note the band (2) disagrees with the `sonnet`
@@ -230,6 +318,13 @@ models:
   # the same name — so the figures are attributable to the entry. The Codex CLI
   # reports token counts and no price, so these rates are what makes a run on
   # them accountable at all.
+  #
+  # Re-priced 2026-12-31 to OpenAI's published rates (standard processing,
+  # context under 272K): the catalog had carried $1.25/$10 for gpt-5.4,
+  # $0.25/$2 for mini and $15/$120 for pro, each below what OpenAI bills, so
+  # every estimate on this family was understated. No cost band moves.
+  # OpenAI's cache-hit rate for the family is 10% of input, which is the
+  # generic discount, so no separate cached rate is stated.
   - provider: openai
     model: gpt-5.4
     transport: {kind: cli}
@@ -238,8 +333,8 @@ models:
       capability: 9
       cost_rank: 2
     cost:
-      input_per_mtok: 1.25
-      output_per_mtok: 10.00
+      input_per_mtok: 2.50
+      output_per_mtok: 15.00
       pricing_provenance: gpt-5.4
 
   - provider: openai
@@ -250,8 +345,8 @@ models:
       capability: 7
       cost_rank: 1
     cost:
-      input_per_mtok: 0.25
-      output_per_mtok: 2.00
+      input_per_mtok: 0.75
+      output_per_mtok: 4.50
       pricing_provenance: gpt-5.4-mini
 
   - provider: openai
@@ -262,8 +357,8 @@ models:
       capability: 10
       cost_rank: 3
     cost:
-      input_per_mtok: 15.00
-      output_per_mtok: 120.00
+      input_per_mtok: 30.00
+      output_per_mtok: 180.00
       pricing_provenance: gpt-5.4-pro
 
   # OpenAI's recommended coding model (#2252, promoted from a forge.yaml
@@ -325,6 +420,72 @@ models:
       output_per_mtok: 12.00
       pricing_provenance: gpt-5.6-terra
 
+  # GPT-6 generation (added 2026-12-31). CLI only, for the reason the GPT-5.6
+  # block above gives: do not add API entries without a live tool-call probe.
+  #
+  # Identifiers and prices are read from OpenAI's Codex models page and API
+  # pricing page on the check date (standard processing, context under 272K);
+  # neither model has been dispatched through forge. OpenAI documents a
+  # minimum Codex CLI release for each under ChatGPT-account sign-in —
+  # 0.166.0 for gpt-6.2-sol, 0.177.1 for gpt-6.3-astra — and whether the
+  # release forge pins meets it is the runner's business, not this file's
+  # (#3080). An entry here says the identity exists and what it costs; the
+  # account-availability gate says whether a given sign-in can call it.
+  #
+  # OpenAI publishes a cache-hit rate of 5% of input for all three, not the
+  # generic 10%, so it is stated rather than derived. gpt-6.1-terra needs
+  # Codex CLI 0.159.0 or newer.
+  - provider: openai
+    model: gpt-6.1-terra
+    transport: {kind: cli}
+    identity:
+      status: served
+      verified_against: developers.openai.com Codex models page + API pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: cheap
+      capability: 7
+      cost_rank: 1
+    cost:
+      input_per_mtok: 1.00
+      output_per_mtok: 5.00
+      cached_input_per_mtok: 0.05
+      pricing_provenance: gpt-6.1-terra
+
+  - provider: openai
+    model: gpt-6.2-sol
+    transport: {kind: cli}
+    identity:
+      status: served
+      verified_against: developers.openai.com Codex models page + API pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: fast
+      capability: 9
+      cost_rank: 2
+    cost:
+      input_per_mtok: 2.00
+      output_per_mtok: 10.00
+      cached_input_per_mtok: 0.10
+      pricing_provenance: gpt-6.2-sol
+
+  - provider: openai
+    model: gpt-6.3-astra
+    transport: {kind: cli}
+    identity:
+      status: served
+      verified_against: developers.openai.com Codex models page + API pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: strong
+      capability: 10
+      cost_rank: 3
+    cost:
+      input_per_mtok: 8.00
+      output_per_mtok: 40.00
+      cached_input_per_mtok: 0.40
+      pricing_provenance: gpt-6.3-astra
+
   # ── OpenAI (API) ─────────────────────────────────────────────────────
   - provider: openai
     model: gpt-5.4
@@ -334,8 +495,8 @@ models:
       capability: 9
       cost_rank: 2
     cost:
-      input_per_mtok: 1.25
-      output_per_mtok: 10.00
+      input_per_mtok: 2.50
+      output_per_mtok: 15.00
       pricing_provenance: gpt-5.4
 
   - provider: openai
@@ -346,8 +507,8 @@ models:
       capability: 7
       cost_rank: 1
     cost:
-      input_per_mtok: 0.25
-      output_per_mtok: 2.00
+      input_per_mtok: 0.75
+      output_per_mtok: 4.50
       pricing_provenance: gpt-5.4-mini
 
   - provider: openai
@@ -360,8 +521,8 @@ models:
       # Reasoning-heavy — intentionally excluded from the preflight role.
       phase_eligibility: [dev, plan, review, advisor]
     cost:
-      input_per_mtok: 15.00
-      output_per_mtok: 120.00
+      input_per_mtok: 30.00
+      output_per_mtok: 180.00
       pricing_provenance: gpt-5.4-pro
 
   # ── DeepSeek (API) ───────────────────────────────────────────────────
@@ -514,6 +675,47 @@ models:
       input_per_mtok: 1.50
       output_per_mtok: 9.00
       pricing_provenance: gemini-3.5-flash
+
+  # Previous-generation Flash (added 2026-12-31); Google lists it as still
+  # available for production use. Priced like gemini-3.8-flash: the rate in
+  # force from 2027-01-01, after an introductory $0.75/$3.75.
+  - provider: google
+    model: gemini-3.6-flash
+    transport: {kind: api}
+    identity:
+      status: served
+      verified_against: ai.google.dev model page + pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: strong
+      capability: 9
+      cost_rank: 2
+    cost:
+      input_per_mtok: 1.50
+      output_per_mtok: 7.50
+      pricing_provenance: gemini-3.6-flash
+
+  # Current stable Flash (added 2026-12-31), listed as stable on Google's
+  # models page. The rate is the one in force from 2027-01-01; through
+  # 2026-12-31 Google billed an introductory $0.75/$3.75, so spend recorded on
+  # the check date itself is overstated by half rather than understated.
+  # Seeded where gemini-3.5-flash sits, as its successor; not yet dispatched
+  # through forge.
+  - provider: google
+    model: gemini-3.8-flash
+    transport: {kind: api}
+    identity:
+      status: served
+      verified_against: ai.google.dev models page + pricing page
+      verified_on: 2026-12-31
+    routing:
+      tier: strong
+      capability: 9
+      cost_rank: 2
+    cost:
+      input_per_mtok: 1.50
+      output_per_mtok: 7.50
+      pricing_provenance: gemini-3.8-flash
 
   # ── Google (Gemini CLI — explicit opt-in) ────────────────────────────
   - provider: google

@@ -855,6 +855,20 @@ transport_fallback:
     model: gpt-5.4
     timeout_seconds: 600
 
+# ── Codex CLI release ──────────────────────────────────────
+# Forge runs the Codex CLI through npx at one exact release. Omit this block to
+# run the shipped default (0.180.0; `forge check-config` prints the release in
+# force and where it came from). Set it to move to another release without
+# waiting for a forge release — for example when OpenAI changes which models a
+# sign-in can reach and they need a newer CLI.
+# Only an exact MAJOR.MINOR.PATCH is accepted, and it must be quoted. A range,
+# a tag such as `latest`, or a partial version is refused when the config
+# loads: an unpinned CLI can rename a flag overnight and take out every Codex
+# agent mid-sprint.
+runners:
+  codex:
+    cli_version: "0.180.0"
+
 # ── Sprint defaults ────────────────────────────────────────
 sprint:
   max_parallel: 1                  # parallel story workers (manifest key wins)
