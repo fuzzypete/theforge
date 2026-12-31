@@ -83,9 +83,13 @@ class TestVersionIsExpressibleAsACandidate:
         pinned = AGENT_REGISTRY[PINNED]
         assert pinned.pricing_provenance == "claude-opus-4-6"
         assert pinned.routing.cost_rank_basis == "price:claude-opus-4-6"
-        assert pinned.effective_input_cost_per_mtok == 15.00
+        assert pinned.effective_input_cost_per_mtok == 5.00
+        # $5/$25 derives the mid band, a band below the shorthand's vendor-tier
+        # band — the disagreement this test's docstring says is legitimate.
+        assert pinned.cost_rank == 2
 
         alias = AGENT_REGISTRY[ALIAS]
+        assert alias.cost_rank == 3
         assert alias.pricing_provenance is None
         assert alias.routing.cost_rank_basis == "vendor-tier"
         # The alias's indicative literal is invisible to routing.

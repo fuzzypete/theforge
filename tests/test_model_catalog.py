@@ -980,7 +980,7 @@ class TestFieldLevelProvenance:
         spec = (config.model_registry or {})["openai/gpt-5.4/cli"]
         assert spec.capability == 10
         assert spec.tier == "strong"
-        assert spec.input_cost_per_mtok == 1.25
+        assert spec.input_cost_per_mtok == 2.50
 
     def test_check_config_names_the_fields_each_source_supplied(self, tmp_path, capsys):
         """The provenance map has a consumer: the operator reading check-config."""

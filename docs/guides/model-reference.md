@@ -33,6 +33,44 @@ code, because a provider needs a runner module.
 > sprints here run against an *installed release*, which cannot read a schema it
 > does not yet contain.
 
+### Current identities in the catalog (checked 2026-12-31)
+
+The per-provider tables further down predate these and are kept as the
+historical guidance the note at the top describes. The identities below were
+added to the catalog from each vendor's published model list and pricing page
+on the date above. None has run history in forge yet, so their tier and
+capability are seeds, not measurements.
+
+| Identity | Transport | Position | Cost in the catalog (per MTok) |
+|---|---|---|---|
+| `anthropic/claude-fable-5-2` | cli | top tier, above the flagship | provider-reported |
+| `anthropic/claude-opus-5-6` | cli | flagship | provider-reported |
+| `anthropic/claude-sonnet-5-6` | cli | mid-priced workhorse | provider-reported |
+| `anthropic/claude-haiku-5-5` | cli | cheap tier; preflight, review and advisor only | provider-reported |
+| `openai/gpt-6.1-terra` | cli | cheap tier | $1.00 in / $5.00 out / $0.05 cached |
+| `openai/gpt-6.2-sol` | cli | general coding | $2.00 in / $10.00 out / $0.10 cached |
+| `openai/gpt-6.3-astra` | cli | demanding, sustained work | $8.00 in / $40.00 out / $0.40 cached |
+| `google/gemini-3.6-flash` | api | previous-generation Flash, still served | $1.50 in / $7.50 out (from 2027-01-01) |
+| `google/gemini-3.8-flash` | api | current stable Flash | $1.50 in / $7.50 out (from 2027-01-01) |
+
+- The three OpenAI entries need a newer Codex CLI than forge pins today
+  (0.147.0) — OpenAI documents 0.159.0 for `gpt-6.1-terra`, 0.166.0 for
+  `gpt-6.2-sol` and 0.177.1 for `gpt-6.3-astra` under ChatGPT-account
+  sign-in. A catalog entry says only that the identity exists and what it
+  costs. Nothing in forge compares a model against the pinned CLI release:
+  `forge check-config` does not, so these entries will pass it and still fail
+  at dispatch until the pin is raised.
+- The GPT-5.4 family was re-priced to OpenAI's published rates: `gpt-5.4`
+  $2.50 / $15, `gpt-5.4-mini` $0.75 / $4.50, `gpt-5.4-pro` $30 / $180. The
+  catalog had carried lower figures for all three, so estimates on API
+  fallback runs were understated. No cost band moved.
+- `anthropic/claude-opus-4-6` was re-priced to its published $5 / $25 (the
+  catalog had carried the Opus 4.1 rate card, $15 / $75). Its price-derived
+  cost band moved from 3 to 2 with it.
+- `gemini-2.5-pro` is still in the catalog as served. Google's deprecations
+  page lists it as redirected to `gemini-3.8-flash` from 2026-12-01; until the
+  catalog declares that retirement, prefer `gemini-3.8-flash` directly.
+
 ---
 
 ## OpenAI (GPT-5.4 family)
@@ -71,7 +109,7 @@ Source: Codex recommendation, April 2026.
 | Review | Sonnet | Sonnet | Sonnet |
 
 **Tier mapping:**
-- **cheap:** Haiku — cheap tier for preflight and review (TheForge's own config enables it for both as of v0.13); not dev-capable. Absent from the shipped catalog (`config/data/models.yaml`), so it must be declared in `forge.yaml` with `routing:` and `cost:`
+- **cheap:** Haiku — cheap tier for preflight and review (TheForge's own config enables it for both as of v0.13); not dev-capable. Shipped in the catalog as the `haiku` shorthand and as pinned versions
 - **mid:** Sonnet — strong all-rounder; handles most stories well
 - **strong:** Opus — highest capability; large planning and dev
 

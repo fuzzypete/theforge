@@ -115,7 +115,7 @@ def test_provenance_survives_the_projections_routing_reads():
     assert by_model["opus"].pricing_provenance is None
     assert price_tiebreak_signal_for(by_model["opus"]) == _UNPRICED
     assert by_model["gpt-5.4"].pricing_provenance == "gpt-5.4"
-    assert price_tiebreak_signal_for(by_model["gpt-5.4"]) == 10.00
+    assert price_tiebreak_signal_for(by_model["gpt-5.4"]) == 15.00
 
 
 # ── Built-in registry attribution ──────────────────────────────────────
